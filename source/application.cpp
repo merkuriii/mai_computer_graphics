@@ -1,5 +1,6 @@
 #include "application.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -10,6 +11,7 @@
 
 #include "graphics_internal.hpp"
 #include "scene.hpp"
+#include "scene_ui.hpp"
 
 namespace application {
 
@@ -17,12 +19,10 @@ namespace {
 
 using graphics::internal::context;
 using lab::Vertex;
-
-struct GlobalUniforms {
-	float matrix[4][4];
-};
+using lab::Uniforms;
 
 lab::Mesh mesh;
+lab::Scene scene;
 
 VkShaderModule vk_vertex_shader;
 VkShaderModule vk_fragment_shader;
@@ -43,7 +43,7 @@ uint32_t* vk_index_buffer_memory;
 
 VkBuffer vk_uniform_buffer_global;
 VmaAllocation vk_uniform_buffer_global_allocation;
-GlobalUniforms* vk_uniform_buffer_global_memory;
+Uniforms* vk_uniform_buffer_global_memory;
 
 VkShaderModule loadShaderModule(const char path[]) {
 	std::ifstream file(path, std::ios::binary | std::ios::ate);
@@ -138,7 +138,7 @@ bool initialize() {
 	memcpy(vk_index_buffer_memory, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t));
 
 	// ---------------- Uniform-буфер (размер выравнивается до 16 байт) ----------------
-	if (!createBuffer((sizeof(GlobalUniforms) + 0xf) & ~0xf, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+	if (!createBuffer((sizeof(Uniforms) + 0xf) & ~0xf, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
 					  vk_uniform_buffer_global, vk_uniform_buffer_global_allocation,
 					  (void**)&vk_uniform_buffer_global_memory)) {
 		return false;
@@ -202,7 +202,7 @@ bool initialize() {
 	const VkDescriptorBufferInfo global_uniform_buffer_descriptor = {
 		.buffer = vk_uniform_buffer_global,
 		.offset = 0,
-		.range = sizeof(GlobalUniforms),
+		.range = sizeof(Uniforms),
 	};
 
 	const VkWriteDescriptorSet descriptor_writes[] = {
@@ -255,7 +255,7 @@ bool initialize() {
 			.location = 1,
 			.binding = 0,
 			.format = VK_FORMAT_R32G32B32_SFLOAT,
-			.offset = offsetof(Vertex, color),
+			.offset = offsetof(Vertex, normal),
 		},
 	};
 
@@ -379,24 +379,33 @@ void shutdown() {
 }
 
 void update([[maybe_unused]] double time) {
-	ImGui::Begin("Lab 1");
-	ImGui::Text("Regular hexahedron (cube)");
+	// ---------------- Анимация (по желанию) ----------------
+	if (scene.model.spin) {
+		scene.model.rotation[1] = std::fmod(scene.model.rotation[1] + 40.f * ImGui::GetIO().DeltaTime, 360.f);
+	}
+
+	// ---------------- Интерфейс ----------------
+	ImGui::SetNextWindowPos(ImVec2(20.f, 20.f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(400.f, 620.f), ImGuiCond_FirstUseEver);
+	ImGui::Begin("Lab 2: Camera and lighting");
 	ImGui::Text("%.1f FPS", double(ImGui::GetIO().Framerate));
+
+	ImGui::SeparatorText("Camera");
+	lab::drawCameraUI(scene.camera);
+
+	ImGui::SeparatorText("Light");
+	lab::drawLightUI(scene);
+
+	ImGui::SeparatorText("Model");
+	lab::drawModelUI(scene.model);
 	ImGui::End();
 
-	// Куб вращается сам; время берём у ImGui (секунды с запуска)
-	const float t = float(ImGui::GetTime());
-
+	// ---------------- Обновление uniform-буфера ----------------
 	const VkExtent2D extent = context.swapchain_extent;
 	const float aspect = float(extent.width) / float(extent.height);
 
-	// MVP = Projection * View * Model
-	const lab::Mat4 model = lab::mul(lab::rotateY(t), lab::rotateX(t * 0.5f));
-	const lab::Mat4 view = lab::translate(0.f, 0.f, -3.f);
-	const lab::Mat4 projection = lab::perspective(1.0472f, aspect, 0.1f, 100.f); // 60 градусов
-	const lab::Mat4 matrix = lab::mul(projection, lab::mul(view, model));
-
-	memcpy(vk_uniform_buffer_global_memory->matrix, matrix.m, sizeof(matrix.m));
+	const Uniforms uniforms = lab::makeUniforms(scene, aspect);
+	memcpy(vk_uniform_buffer_global_memory, &uniforms, sizeof(uniforms));
 	vmaFlushAllocation(context.allocator, vk_uniform_buffer_global_allocation, 0, VK_WHOLE_SIZE);
 }
 
