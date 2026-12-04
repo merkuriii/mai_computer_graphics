@@ -7,7 +7,7 @@
 namespace lab {
 
 inline void drawCameraUI(Camera& c) {
-	ImGui::DragFloat3("Position", &c.position[0], 0.05f);
+	ImGui::DragFloat3("Position", c.position, 0.05f);
 	ImGui::SliderFloat("Yaw (deg)", &c.yaw, -180.f, 180.f);
 	ImGui::SliderFloat("Pitch (deg)", &c.pitch, -89.f, 89.f);
 	ImGui::SliderFloat("FOV (deg)", &c.fov, 20.f, 120.f);
