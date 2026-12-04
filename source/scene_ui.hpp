@@ -1,4 +1,3 @@
-// Элементы управления ImGui: камера, свет, модели (в том числе выбор текстуры).
 #pragma once
 
 #include "imgui.h"
@@ -28,10 +27,8 @@ inline void drawModelUI(Model& o) {
 	ImGui::DragFloat3("Scale", o.scale, 0.01f, 0.05f, 20.f);
 	ImGui::Checkbox("Spin", &o.spin);
 
-	// Выбор текстуры (альбедо) из выпадающего списка
 	ImGui::Combo("Texture", &o.texture, kTextureNames, int(kTextureCount));
 
-	// Нетривиальное сэмплирование: включается push-константой
 	ImGui::Checkbox("Animated sampling", &o.effect);
 
 	ImGui::ColorEdit3("Specular color", o.specular);

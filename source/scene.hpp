@@ -1,6 +1,4 @@
 // Лаба №3: текстурирование. Вариант 12: правильный гексаэдр (куб).
-// Математика, геометрия (позиция + нормаль + текстурные координаты), состояние сцены
-// и структуры для GPU. Vulkan здесь не используется.
 #pragma once
 #include <cmath>
 #include <cstddef>
@@ -14,11 +12,9 @@ constexpr float kDeg2Rad = kPi / 180.f;
 
 constexpr uint32_t kModelCount = 3;
 
-// Список текстур: файл textures/<имя>.png. Выбирается для каждой модели в интерфейсе.
-constexpr uint32_t kTextureCount = 4;
-constexpr const char* kTextureNames[kTextureCount] = {"bricks", "checker", "wood", "water"};
+constexpr uint32_t kTextureCount = 3;
+constexpr const char* kTextureNames[kTextureCount] = {"checker", "wood", "water"};
 
-// ---------------- Матрицы (column-major: m[col*4 + row], как в GLSL) ----------------
 struct Mat4 { float m[16]; };
 
 inline Mat4 identity() { Mat4 r{}; r.m[0] = r.m[5] = r.m[10] = r.m[15] = 1.f; return r; }
@@ -60,7 +56,6 @@ inline Mat4 rotateZ(float a) {
 	r.m[0] = c; r.m[1] = s; r.m[4] = -s; r.m[5] = c; return r;
 }
 
-// Перспектива под Vulkan: глубина [0, 1], ось Y NDC направлена вниз (минус у f)
 inline Mat4 perspective(float fovY, float aspect, float zn, float zf) {
 	Mat4 r{}; float f = 1.f / std::tan(fovY * 0.5f);
 	r.m[0] = f / aspect;
@@ -71,7 +66,6 @@ inline Mat4 perspective(float fovY, float aspect, float zn, float zf) {
 	return r;
 }
 
-// ---------------- Геометрия ----------------
 struct Vertex { float position[3]; float normal[3]; float uv[2]; };
 
 struct Mesh {
@@ -79,9 +73,6 @@ struct Mesh {
 	std::vector<uint32_t> indices;
 };
 
-// Правильный гексаэдр: 24 вершины (по 4 на грань), 36 индексов.
-// Нормали и текстурные координаты генерируются процедурно вместе с позицией:
-// каждая грань целиком покрывается текстурой (u, v от 0 до 1).
 inline Mesh makeHexahedron() {
 	Mesh mesh;
 	for (int axis = 0; axis < 3; ++axis) {
@@ -96,18 +87,14 @@ inline Mesh makeHexahedron() {
 				v[k].position[axis] = 0.5f * float(sign);
 				v[k].position[ua] = 0.5f * su[k];
 				v[k].position[va] = 0.5f * sv[k];
-				// Текстурные координаты: угол грани (-1..1) -> (0..1)
 				v[k].uv[0] = 0.5f * (su[k] + 1.f);
 				v[k].uv[1] = 0.5f * (sv[k] + 1.f);
 			}
 
-			// Порядок обхода — по часовой стрелке при взгляде снаружи (VK_FRONT_FACE_CLOCKWISE)
 			const uint32_t cw_pos[6] = {0, 2, 1, 0, 3, 2};
 			const uint32_t cw_neg[6] = {0, 1, 2, 0, 2, 3};
 			const uint32_t* idx = sign > 0 ? cw_pos : cw_neg;
 
-			// Нормаль: для треугольника по часовой векторное произведение (b-a)x(c-a)
-			// смотрит внутрь, поэтому берём его со знаком минус.
 			const float* a = v[idx[0]].position;
 			const float* b = v[idx[1]].position;
 			const float* c = v[idx[2]].position;
@@ -131,7 +118,6 @@ inline Mesh makeHexahedron() {
 	return mesh;
 }
 
-// ---------------- Состояние сцены (редактируется через ImGui) ----------------
 struct Camera {
 	float position[3] = {0.f, 2.5f, 7.f};
 	float yaw = 0.f;      // градусы
@@ -166,29 +152,24 @@ struct Scene {
 	Model models[kModelCount];
 };
 
-// ---------------- Структуры, которые лежат в буферах GPU ----------------
-// set = 0, binding = 0 (std140)
 struct SceneUniforms {
-	float view_projection[4][4];   // 0
-	float camera_position[3];      // 64
-	float light_intensity;         // 76
-	float light_direction[3];      // 80
+	float view_projection[4][4];   
+	float camera_position[3];      
+	float light_intensity;         
+	float light_direction[3];     
 	float _pad0;
-	float light_color[3];          // 96
+	float light_color[3];         
 	float _pad1;
-	float ambient_light[3];        // 112
+	float ambient_light[3];   
 	float _pad2;
 };
 
-// set = 1, binding = 0: ДИНАМИЧЕСКИЙ uniform-буфер, элемент массива на каждую модель (std140).
-// Альбедо теперь берётся из текстуры, поэтому в структуре его нет.
 struct ModelUniforms {
-	float model[4][4];             // 0
-	float specular[3];             // 64
-	float shininess;               // 76
+	float model[4][4];            
+	float specular[3];             
+	float shininess;               
 };
 
-// Push-константы (только фрагментный шейдер): управляют нетривиальным сэмплированием
 struct PushConstants {
 	uint32_t effect_enabled;
 	float time;
@@ -205,9 +186,7 @@ static_assert(offsetof(ModelUniforms, specular) == 64, "std140 offset");
 static_assert(offsetof(ModelUniforms, shininess) == 76, "std140 offset");
 static_assert(sizeof(PushConstants) == 8, "PushConstants layout");
 
-// ---------------- Преобразование состояния в данные для GPU ----------------
 inline Mat4 viewMatrix(const Camera& c) {
-	// Камера: T(position) * R(yaw, pitch). Матрица вида — обратная к ней.
 	const Mat4 r = mul(rotateY(c.yaw * kDeg2Rad), rotateX(c.pitch * kDeg2Rad));
 	return mul(transpose(r), translate(-c.position[0], -c.position[1], -c.position[2]));
 }
