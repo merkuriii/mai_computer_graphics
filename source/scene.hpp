@@ -1,6 +1,6 @@
-// Лаба №2 (базовое задание): камера и освещение по модели Блинн-Фонга.
-// Вариант 12: правильный гексаэдр (куб). Один направленный источник света.
-// Математика, геометрия, состояние сцены и структура для GPU. Vulkan здесь не используется.
+// Лаба №3: текстурирование. Вариант 12: правильный гексаэдр (куб).
+// Математика, геометрия (позиция + нормаль + текстурные координаты), состояние сцены
+// и структуры для GPU. Vulkan здесь не используется.
 #pragma once
 #include <cmath>
 #include <cstddef>
@@ -11,6 +11,12 @@ namespace lab {
 
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDeg2Rad = kPi / 180.f;
+
+constexpr uint32_t kModelCount = 3;
+
+// Список текстур: файл textures/<имя>.png. Выбирается для каждой модели в интерфейсе.
+constexpr uint32_t kTextureCount = 4;
+constexpr const char* kTextureNames[kTextureCount] = {"bricks", "checker", "wood", "water"};
 
 // ---------------- Матрицы (column-major: m[col*4 + row], как в GLSL) ----------------
 struct Mat4 { float m[16]; };
@@ -66,16 +72,16 @@ inline Mat4 perspective(float fovY, float aspect, float zn, float zf) {
 }
 
 // ---------------- Геометрия ----------------
-struct Vertex { float position[3]; float normal[3]; };
+struct Vertex { float position[3]; float normal[3]; float uv[2]; };
 
 struct Mesh {
 	std::vector<Vertex> vertices;
 	std::vector<uint32_t> indices;
 };
 
-// Правильный гексаэдр. Для освещения нужны плоские нормали, поэтому у каждой грани
-// свои 4 вершины (24 вершины, 36 индексов). Нормаль считается процедурно
-// как векторное произведение рёбер первого треугольника грани.
+// Правильный гексаэдр: 24 вершины (по 4 на грань), 36 индексов.
+// Нормали и текстурные координаты генерируются процедурно вместе с позицией:
+// каждая грань целиком покрывается текстурой (u, v от 0 до 1).
 inline Mesh makeHexahedron() {
 	Mesh mesh;
 	for (int axis = 0; axis < 3; ++axis) {
@@ -90,6 +96,9 @@ inline Mesh makeHexahedron() {
 				v[k].position[axis] = 0.5f * float(sign);
 				v[k].position[ua] = 0.5f * su[k];
 				v[k].position[va] = 0.5f * sv[k];
+				// Текстурные координаты: угол грани (-1..1) -> (0..1)
+				v[k].uv[0] = 0.5f * (su[k] + 1.f);
+				v[k].uv[1] = 0.5f * (sv[k] + 1.f);
 			}
 
 			// Порядок обхода — по часовой стрелке при взгляде снаружи (VK_FRONT_FACE_CLOCKWISE)
@@ -124,9 +133,9 @@ inline Mesh makeHexahedron() {
 
 // ---------------- Состояние сцены (редактируется через ImGui) ----------------
 struct Camera {
-	float position[3] = {0.f, 2.f, 4.f};
+	float position[3] = {0.f, 2.5f, 7.f};
 	float yaw = 0.f;      // градусы
-	float pitch = -20.f;  // градусы, отрицательный — смотрим вниз
+	float pitch = -18.f;  // градусы, отрицательный — смотрим вниз
 	float fov = 60.f;     // вертикальный угол обзора, градусы
 	float z_near = 0.1f;
 	float z_far = 100.f;
@@ -138,55 +147,63 @@ struct DirectionalLight {
 	float intensity = 1.f;
 };
 
-struct Material {
-	float albedo[3] = {0.8f, 0.3f, 0.3f};     // цвет диффузного отражения
-	float specular[3] = {1.f, 1.f, 1.f};      // цвет блика
-	float shininess = 32.f;                   // коэффициент блика
-};
-
 struct Model {
+	const char* name = "Model";
 	float position[3] = {0.f, 0.f, 0.f};
-	float rotation[3] = {0.f, 30.f, 0.f};   // градусы
+	float rotation[3] = {0.f, 0.f, 0.f};   // градусы
 	float scale[3] = {1.f, 1.f, 1.f};
-	bool spin = true;
-	Material material;
+	float specular[3] = {0.6f, 0.6f, 0.6f};   // цвет блика
+	float shininess = 32.f;                  // коэффициент блика
+	int texture = 0;                         // номер текстуры (альбедо)
+	bool spin = false;
+	bool effect = false;   // нетривиальное сэмплирование (передаётся push-константой)
 };
 
 struct Scene {
 	Camera camera;
-	float ambient[3] = {0.1f, 0.1f, 0.12f};   // рассеянный свет
+	float ambient[3] = {0.12f, 0.12f, 0.14f};
 	DirectionalLight light;
-	Model model;
+	Model models[kModelCount];
 };
 
-// ---------------- Структура, которая лежит в uniform-буфере GPU (std140) ----------------
-// Каждое vec3 занимает 12 байт, но выравнивается по 16: после него ставим float (или паддинг).
-struct Uniforms {
+// ---------------- Структуры, которые лежат в буферах GPU ----------------
+// set = 0, binding = 0 (std140)
+struct SceneUniforms {
 	float view_projection[4][4];   // 0
-	float model[4][4];             // 64
-	float camera_position[3];      // 128
-	float light_intensity;         // 140
-	float light_direction[3];      // 144
-	float shininess;               // 156
-	float light_color[3];          // 160
+	float camera_position[3];      // 64
+	float light_intensity;         // 76
+	float light_direction[3];      // 80
 	float _pad0;
-	float ambient_light[3];        // 176
+	float light_color[3];          // 96
 	float _pad1;
-	float albedo[3];               // 192
+	float ambient_light[3];        // 112
 	float _pad2;
-	float specular_color[3];       // 208
-	float _pad3;
 };
 
-static_assert(sizeof(Uniforms) == 224, "Uniforms must match std140 layout");
-static_assert(offsetof(Uniforms, camera_position) == 128, "std140 offset");
-static_assert(offsetof(Uniforms, light_intensity) == 140, "std140 offset");
-static_assert(offsetof(Uniforms, light_direction) == 144, "std140 offset");
-static_assert(offsetof(Uniforms, shininess) == 156, "std140 offset");
-static_assert(offsetof(Uniforms, light_color) == 160, "std140 offset");
-static_assert(offsetof(Uniforms, ambient_light) == 176, "std140 offset");
-static_assert(offsetof(Uniforms, albedo) == 192, "std140 offset");
-static_assert(offsetof(Uniforms, specular_color) == 208, "std140 offset");
+// set = 1, binding = 0: ДИНАМИЧЕСКИЙ uniform-буфер, элемент массива на каждую модель (std140).
+// Альбедо теперь берётся из текстуры, поэтому в структуре его нет.
+struct ModelUniforms {
+	float model[4][4];             // 0
+	float specular[3];             // 64
+	float shininess;               // 76
+};
+
+// Push-константы (только фрагментный шейдер): управляют нетривиальным сэмплированием
+struct PushConstants {
+	uint32_t effect_enabled;
+	float time;
+};
+
+static_assert(sizeof(SceneUniforms) == 128, "SceneUniforms must match std140 layout");
+static_assert(offsetof(SceneUniforms, camera_position) == 64, "std140 offset");
+static_assert(offsetof(SceneUniforms, light_intensity) == 76, "std140 offset");
+static_assert(offsetof(SceneUniforms, light_direction) == 80, "std140 offset");
+static_assert(offsetof(SceneUniforms, light_color) == 96, "std140 offset");
+static_assert(offsetof(SceneUniforms, ambient_light) == 112, "std140 offset");
+static_assert(sizeof(ModelUniforms) == 80, "ModelUniforms must match std140 layout");
+static_assert(offsetof(ModelUniforms, specular) == 64, "std140 offset");
+static_assert(offsetof(ModelUniforms, shininess) == 76, "std140 offset");
+static_assert(sizeof(PushConstants) == 8, "PushConstants layout");
 
 // ---------------- Преобразование состояния в данные для GPU ----------------
 inline Mat4 viewMatrix(const Camera& c) {
@@ -202,27 +219,27 @@ inline Mat4 modelMatrix(const Model& o) {
 			   mul(r, scale(o.scale[0], o.scale[1], o.scale[2])));
 }
 
-inline Uniforms makeUniforms(const Scene& s, float aspect) {
-	Uniforms u{};
-
+inline SceneUniforms makeSceneUniforms(const Scene& s, float aspect) {
+	SceneUniforms u{};
 	const Mat4 vp = mul(perspective(s.camera.fov * kDeg2Rad, aspect, s.camera.z_near, s.camera.z_far),
 						viewMatrix(s.camera));
-	const Mat4 m = modelMatrix(s.model);
-	for (int i = 0; i < 16; ++i) {
-		(&u.view_projection[0][0])[i] = vp.m[i];
-		(&u.model[0][0])[i] = m.m[i];
-	}
-
+	for (int i = 0; i < 16; ++i) (&u.view_projection[0][0])[i] = vp.m[i];
 	for (int i = 0; i < 3; ++i) {
 		u.camera_position[i] = s.camera.position[i];
 		u.light_direction[i] = s.light.direction[i];
 		u.light_color[i] = s.light.color[i];
 		u.ambient_light[i] = s.ambient[i];
-		u.albedo[i] = s.model.material.albedo[i];
-		u.specular_color[i] = s.model.material.specular[i];
 	}
 	u.light_intensity = s.light.intensity;
-	u.shininess = s.model.material.shininess;
+	return u;
+}
+
+inline ModelUniforms makeModelUniforms(const Model& o) {
+	ModelUniforms u{};
+	const Mat4 m = modelMatrix(o);
+	for (int i = 0; i < 16; ++i) (&u.model[0][0])[i] = m.m[i];
+	for (int i = 0; i < 3; ++i) u.specular[i] = o.specular[i];
+	u.shininess = o.shininess;
 	return u;
 }
 

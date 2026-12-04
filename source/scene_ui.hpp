@@ -1,4 +1,4 @@
-// Элементы управления ImGui: камера, свет, материал. Подключать после imgui.h.
+// Элементы управления ImGui: камера, свет, модели (в том числе выбор текстуры).
 #pragma once
 
 #include "imgui.h"
@@ -7,7 +7,7 @@
 namespace lab {
 
 inline void drawCameraUI(Camera& c) {
-	ImGui::DragFloat3("Position", &c.position[0], 0.05f);
+	ImGui::DragFloat3("Position", c.position, 0.05f);
 	ImGui::SliderFloat("Yaw (deg)", &c.yaw, -180.f, 180.f);
 	ImGui::SliderFloat("Pitch (deg)", &c.pitch, -89.f, 89.f);
 	ImGui::SliderFloat("FOV (deg)", &c.fov, 20.f, 120.f);
@@ -21,13 +21,22 @@ inline void drawLightUI(Scene& s) {
 }
 
 inline void drawModelUI(Model& o) {
+	if (!ImGui::CollapsingHeader(o.name, ImGuiTreeNodeFlags_DefaultOpen)) return;
+	ImGui::PushID(&o);
 	ImGui::DragFloat3("Position", o.position, 0.02f);
 	ImGui::DragFloat3("Rotation (deg)", o.rotation, 0.5f);
 	ImGui::DragFloat3("Scale", o.scale, 0.01f, 0.05f, 20.f);
 	ImGui::Checkbox("Spin", &o.spin);
-	ImGui::ColorEdit3("Albedo", o.material.albedo);
-	ImGui::ColorEdit3("Specular color", o.material.specular);
-	ImGui::SliderFloat("Shininess", &o.material.shininess, 1.f, 256.f);
+
+	// Выбор текстуры (альбедо) из выпадающего списка
+	ImGui::Combo("Texture", &o.texture, kTextureNames, int(kTextureCount));
+
+	// Нетривиальное сэмплирование: включается push-константой
+	ImGui::Checkbox("Animated sampling", &o.effect);
+
+	ImGui::ColorEdit3("Specular color", o.specular);
+	ImGui::SliderFloat("Shininess", &o.shininess, 1.f, 256.f);
+	ImGui::PopID();
 }
 
 } // namespace lab
