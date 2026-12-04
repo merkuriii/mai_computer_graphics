@@ -26,6 +26,5 @@ void main() {
 
 	out_world_position = world_position.xyz;
 
-	// Матрица нормалей: transpose(inverse(M)). Верна и при неравномерном масштабе.
 	out_normal = transpose(inverse(mat3(uniforms.model))) * in_normal;
 }

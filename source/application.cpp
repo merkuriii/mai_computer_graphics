@@ -74,7 +74,6 @@ VkShaderModule loadShaderModule(const char path[]) {
 	return result;
 }
 
-// Буфер по схеме из лекции 3: VkBuffer + VMA (MAPPED + HOST_ACCESS_SEQUENTIAL_WRITE) + vmaMapMemory
 bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer,
 				  VmaAllocation& allocation, void** memory) {
 	const VkBufferCreateInfo buffer_info = {
@@ -109,7 +108,6 @@ bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer,
 bool initialize() {
 	mesh = lab::makeHexahedron();
 
-	// ---------------- Шейдеры ----------------
 	vk_vertex_shader = loadShaderModule("shaders/lab.vert.spv");
 	if (!vk_vertex_shader) {
 		std::cerr << "Failed to load Vulkan vertex shader from file\n";
@@ -122,7 +120,6 @@ bool initialize() {
 		return false;
 	}
 
-	// ---------------- Вершинный и индексный буферы ----------------
 	if (!createBuffer(mesh.vertices.size() * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
 					  vk_vertex_buffer, vk_vertex_buffer_allocation,
 					  (void**)&vk_vertex_buffer_memory)) {
@@ -137,14 +134,12 @@ bool initialize() {
 	}
 	memcpy(vk_index_buffer_memory, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t));
 
-	// ---------------- Uniform-буфер (размер выравнивается до 16 байт) ----------------
 	if (!createBuffer((sizeof(Uniforms) + 0xf) & ~0xf, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
 					  vk_uniform_buffer_global, vk_uniform_buffer_global_allocation,
 					  (void**)&vk_uniform_buffer_global_memory)) {
 		return false;
 	}
 
-	// ---------------- Дескрипторы ----------------
 	const VkDescriptorSetLayoutBinding descriptor_set_bindings[] = {
 		{
 			.binding = 0,
@@ -220,7 +215,6 @@ bool initialize() {
 						   sizeof(descriptor_writes) / sizeof(descriptor_writes[0]),
 						   descriptor_writes, 0, nullptr);
 
-	// ---------------- Графический конвейер ----------------
 	const VkPipelineShaderStageCreateInfo stage_infos[2] = {
 		{
 			.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -379,12 +373,10 @@ void shutdown() {
 }
 
 void update([[maybe_unused]] double time) {
-	// ---------------- Анимация (по желанию) ----------------
 	if (scene.model.spin) {
 		scene.model.rotation[1] = std::fmod(scene.model.rotation[1] + 40.f * ImGui::GetIO().DeltaTime, 360.f);
 	}
 
-	// ---------------- Интерфейс ----------------
 	ImGui::SetNextWindowPos(ImVec2(20.f, 20.f), ImGuiCond_FirstUseEver);
 	ImGui::SetNextWindowSize(ImVec2(400.f, 620.f), ImGuiCond_FirstUseEver);
 	ImGui::Begin("Lab 2: Camera and lighting");
@@ -400,7 +392,6 @@ void update([[maybe_unused]] double time) {
 	lab::drawModelUI(scene.model);
 	ImGui::End();
 
-	// ---------------- Обновление uniform-буфера ----------------
 	const VkExtent2D extent = context.swapchain_extent;
 	const float aspect = float(extent.width) / float(extent.height);
 

@@ -19,19 +19,16 @@ layout(std140, set = 0, binding = 0) uniform Uniforms {
 } uniforms;
 
 void main() {
-	vec3 N = normalize(in_normal);                                          // нормаль
-	vec3 V = normalize(uniforms.camera_position - in_world_position);       // на камеру
-	vec3 L = normalize(-uniforms.light_direction);                          // на источник (он светит вдоль direction)
-	vec3 H = normalize(L + V);                                              // вектор «половины» (Блинн)
+	vec3 N = normalize(in_normal);                                          
+	vec3 V = normalize(uniforms.camera_position - in_world_position);       
+	vec3 L = normalize(-uniforms.light_direction);                         
+	vec3 H = normalize(L + V);                                             
 
-	// Рассеянный свет
 	vec3 ambient = uniforms.ambient_light * uniforms.albedo;
 
-	// Диффузная составляющая: закон Ламберта
 	float diffuse_factor = max(dot(N, L), 0.0);
 	vec3 diffuse = uniforms.albedo * diffuse_factor;
 
-	// Бликовая составляющая по Блинну-Фонгу (только если грань освещена)
 	float specular_factor = 0.0;
 	if (diffuse_factor > 0.0) {
 		specular_factor = pow(max(dot(N, H), 0.0), uniforms.shininess);

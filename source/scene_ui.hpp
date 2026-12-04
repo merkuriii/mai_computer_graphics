@@ -1,4 +1,3 @@
-// Элементы управления ImGui: камера, свет, материал. Подключать после imgui.h.
 #pragma once
 
 #include "imgui.h"
