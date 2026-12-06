@@ -33,6 +33,19 @@ inline void drawModelUI(Model& o) {
 
 	ImGui::ColorEdit3("Specular color", o.specular);
 	ImGui::SliderFloat("Shininess", &o.shininess, 1.f, 256.f);
+	ImGui::SliderFloat(
+		"Specular strength",
+		&o.specular_strength,
+		0.f,
+		3.f
+	);
+
+	ImGui::SliderFloat(
+		"Emissive strength",
+		&o.emissive_strength,
+		0.f,
+		5.f
+	);
 	ImGui::PopID();
 }
 
