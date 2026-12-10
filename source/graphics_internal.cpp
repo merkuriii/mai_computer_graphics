@@ -394,7 +394,7 @@ Context context;
 bool initialize(GLFWwindow* const window) {
 	vkb::InstanceBuilder ib;
 
-	auto ibr = ib.require_api_version(VK_MAKE_VERSION(1, 1, 0))
+	auto ibr = ib.require_api_version(VK_MAKE_VERSION(1, 3, 0))
 				 .request_validation_layers()
 				 .build();
 
@@ -409,9 +409,12 @@ bool initialize(GLFWwindow* const window) {
 		return false;
 	}
 
+	// Lab 4 uses vkCmdBeginRendering, so Vulkan 1.3 Dynamic Rendering
+	// must be supported by the selected physical device and enabled on VkDevice.
 	vkb::PhysicalDeviceSelector pds(vkb_instance, vk_surface);
 
-	auto pds_result = pds.prefer_gpu_device_type(vkb::PreferredDeviceType::discrete)
+	auto pds_result = pds.set_minimum_version(1, 3)
+						 .prefer_gpu_device_type(vkb::PreferredDeviceType::discrete)
 						 .require_present()
 						 .select();
 	if (!pds_result) {
@@ -421,15 +424,29 @@ bool initialize(GLFWwindow* const window) {
 
 	auto vkb_physical_device = pds_result.value();
 
+	VkPhysicalDeviceDynamicRenderingFeatures supported_dynamic_rendering{};
+	supported_dynamic_rendering.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
+	VkPhysicalDeviceFeatures2 supported_features{};
+	supported_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+	supported_features.pNext = &supported_dynamic_rendering;
+	vkGetPhysicalDeviceFeatures2(vkb_physical_device.physical_device, &supported_features);
+	if (!supported_dynamic_rendering.dynamicRendering) {
+		std::cerr << "Selected Vulkan device does not support Dynamic Rendering (Vulkan 1.3)\n";
+		return false;
+	}
+
 	vk_depth_buffer_format = selectDepthFormat(vkb_physical_device.physical_device);
 	if (vk_depth_buffer_format == VK_FORMAT_UNDEFINED) {
 		std::cerr << "No supported depth/stencil attachment format found\n";
 		return false;
 	}
 
+	VkPhysicalDeviceDynamicRenderingFeatures enable_dynamic_rendering{};
+	enable_dynamic_rendering.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
+	enable_dynamic_rendering.dynamicRendering = VK_TRUE;
 	vkb::DeviceBuilder db(vkb_physical_device);
 
-	auto db_result = db.build();
+	auto db_result = db.add_pNext(&enable_dynamic_rendering).build();
 	if (!db_result) {
 		std::cerr << db_result.error().message() << '\n';
 		return false;
