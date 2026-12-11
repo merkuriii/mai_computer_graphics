@@ -564,7 +564,6 @@ void renderShadowMap(VkCommandBuffer command_buffer, ShadowMap& shadow_map, uint
     vkCmdBindVertexBuffers(command_buffer, 0, 1, &vk_vertex_buffer, &vertex_buffer_offset);
     vkCmdBindIndexBuffer(command_buffer, vk_index_buffer, 0, VK_INDEX_TYPE_UINT32);
 
-    // Only the three cubes cast shadows. The floor and wall receive them in the main pass.
     for (uint32_t i = 0; i < kCubeCount; ++i) {
         const lab::Model& model = scene.models[i];
         int texture = model.texture;
@@ -594,7 +593,6 @@ void setupScene() {
     floor_mesh = lab::makePlane(40.f, 32.f);
     wall_mesh = lab::makeWall(80.f, 7.f, 64.7f, 3.f);
 
-    // Куб A: в центре, шахматная текстура
     lab::Model& a = scene.models[0];
     a.name = "Cube A - Checker";
     a.scale[0] = a.scale[1] = a.scale[2] = 1.5f;
@@ -602,15 +600,13 @@ void setupScene() {
     a.texture = 0;
     a.spin = true;
 
-    // Куб B: слева, деревянная текстура
     lab::Model& b = scene.models[1];
-    b.name = "Cube B - Wood";
+    b.name = "Cube B - Obsidian";
     b.position[0] = -3.f;
     b.position[1] = 0.5f; // нижняя грань касается пола
     b.rotation[1] = 20.f;
     b.texture = 1;
 
-    // Куб C: справа, анимированная водная текстура
     lab::Model& c = scene.models[2];
     c.name = "Cube C - Water";
     c.position[0] = 3.f;
@@ -619,7 +615,6 @@ void setupScene() {
     c.texture = 2;
     c.effect = true;
 
-    // Отдельная модель пола с бетонной albedo-текстурой.
     lab::Model& floor = scene.models[kFloorModelIndex];
     floor.name = "Floor - Concrete";
     floor.texture = 3;
@@ -628,7 +623,6 @@ void setupScene() {
     floor.spin = false;
     floor.effect = false;
 
-    // Vertical concrete backdrop behind the cubes.
     lab::Model& wall = scene.models[kWallModelIndex];
     wall.name = "Back wall - Concrete";
     wall.position[2] = -9.f;
@@ -1361,13 +1355,10 @@ void render(const graphics::internal::FrameData& fd) {
 
     const float time_seconds = float(ImGui::GetTime());
 
-    // Pass 1: build the directional-light shadow map with Dynamic Rendering.
     renderShadowMap(fd.command_buffer, vk_directional_shadow_map, 0u);
 
-    // Pass 2: build the spotlight shadow map with the same depth-only pipeline.
     renderShadowMap(fd.command_buffer, vk_spot_shadow_map, 1u);
 
-    // Pass 3: regular scene rendering. The application's main render pass remains unchanged.
     const VkClearValue clear_values[] = {
         { .color = { .float32 = { 0.1f, 0.1f, 0.1f, 1.0f } } },
         { .depthStencil = { 1.0f, 0 } },
@@ -1397,7 +1388,6 @@ void render(const graphics::internal::FrameData& fd) {
     vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
         vk_pipeline_layout, 0, 1, &vk_descriptor_set_scene, 0, nullptr);
 
-    // Draw the concrete floor.
     {
         const uint32_t floor_index = kFloorModelIndex;
         const lab::Model& floor = scene.models[floor_index];
@@ -1419,7 +1409,6 @@ void render(const graphics::internal::FrameData& fd) {
         vkCmdDrawIndexed(fd.command_buffer, uint32_t(floor_mesh.indices.size()), 1, 0, 0, 0);
     }
 
-    // Draw the concrete back wall.
     {
         const uint32_t wall_index = kWallModelIndex;
         const lab::Model& wall = scene.models[wall_index];
@@ -1441,7 +1430,6 @@ void render(const graphics::internal::FrameData& fd) {
         vkCmdDrawIndexed(fd.command_buffer, uint32_t(wall_mesh.indices.size()), 1, 0, 0, 0);
     }
 
-    // Draw the three textured cubes.
     vkCmdBindVertexBuffers(fd.command_buffer, 0, 1, &vk_vertex_buffer, &vertex_buffer_offset);
     vkCmdBindIndexBuffer(fd.command_buffer, vk_index_buffer, 0, VK_INDEX_TYPE_UINT32);
     for (uint32_t i = 0; i < kCubeCount; ++i) {

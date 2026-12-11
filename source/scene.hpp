@@ -18,7 +18,7 @@ constexpr uint32_t kModelCount = kCubeCount + 2;
 
 constexpr uint32_t kTextureCount = 4;
 constexpr const char* kTextureNames[kTextureCount] = {
-    "checker", "wood", "water", "concrete"
+    "checker", "obsidian", "water", "concrete"
 };
 
 struct Mat4 { float m[16]; };
@@ -309,7 +309,6 @@ inline void normalize3(float v[3], const float fallback[3]) {
     v[0] /= len; v[1] /= len; v[2] /= len;
 }
 
-// Right-handed LookAt view matrix, stored in column-major order.
 inline Mat4 lookAt(const float eye[3], const float target[3], const float up_hint[3]) {
     float f[3] = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
     const float f_fallback[3] = {0.f, 0.f, -1.f};
@@ -348,7 +347,7 @@ inline Mat4 lookAt(const float eye[3], const float target[3], const float up_hin
 inline Mat4 lightOrthographic(float half_extent, float near_plane = 0.1f, float far_plane = 60.f) {
     Mat4 r{};
     r.m[0] = 1.f / half_extent;
-    r.m[5] = -1.f / half_extent; // Vulkan framebuffer Y points down.
+    r.m[5] = -1.f / half_extent;
     r.m[10] = -1.f / (far_plane - near_plane);
     r.m[14] = -near_plane / (far_plane - near_plane);
     r.m[15] = 1.f;
