@@ -3,7 +3,6 @@
 layout(location = 0) in vec3 in_world_position;
 layout(location = 1) in vec3 in_normal;
 layout(location = 2) in vec2 in_uv;
-layout(location = 3) in vec4 in_shadow_position;
 
 layout(location = 0) out vec4 out_color;
 
@@ -14,10 +13,7 @@ layout(std140, set = 0, binding = 0) uniform SceneUniforms {
     vec3 light_direction;
     vec3 light_color;
     vec3 ambient_light;
-    mat4 light_view_projection;
 } scene_uniforms;
-
-layout(set = 0, binding = 1) uniform sampler2D shadow_map;
 
 layout(std140, set = 1, binding = 0) uniform ModelUniforms {
     mat4 model;
@@ -36,34 +32,6 @@ layout(push_constant) uniform PushConstants {
     uint effect_enabled;
     float time;
 } push_constants;
-
-float calculate_shadow(vec4 shadow_position, vec3 normal, vec3 light_direction) {
-    vec3 projected = shadow_position.xyz / shadow_position.w;
-    vec2 shadow_uv = projected.xy * 0.5 + 0.5;
-
-    if (shadow_uv.x < 0.0 || shadow_uv.x > 1.0 ||
-        shadow_uv.y < 0.0 || shadow_uv.y > 1.0 ||
-        projected.z <= 0.0 || projected.z >= 1.0) {
-        return 0.0;
-    }
-
-    float bias = max(0.0007 * (1.0 - dot(normal, light_direction)), 0.00015);
-    vec2 texel_size = 1.0 / vec2(textureSize(shadow_map, 0));
-    float shadow = 0.0;
-    const float filter_radius = 3.5;
-
-    // 7x7 percentage-closer filtering spreads the transition over a wider area.
-    for (int x = -3; x <= 3; ++x) {
-        for (int y = -3; y <= 3; ++y) {
-            vec2 sample_uv = shadow_uv
-                + vec2(float(x), float(y)) * texel_size * filter_radius;
-            float closest_depth = texture(shadow_map, sample_uv).r;
-            shadow += (projected.z - bias > closest_depth) ? 1.0 : 0.0;
-        }
-    }
-
-    return shadow / 49.0;
-}
 
 void main() {
     vec3 albedo;
@@ -110,14 +78,10 @@ void main() {
                     * model_uniforms.specular_strength
                     * specular_factor;
 
-    float shadow = calculate_shadow(in_shadow_position, N, L);
-    // Keep a little direct illumination in full shadow for a less harsh studio look.
-    float visibility = 1.0 - shadow * 0.82;
     vec3 radiance = scene_uniforms.light_color * scene_uniforms.light_intensity;
 
-    // Direct light is shadowed; ambient and emissive light remain visible.
     vec3 final_color = ambient
-                       + radiance * visibility * (diffuse + specular)
+                       + radiance * (diffuse + specular)
                        + emissive;
     out_color = vec4(final_color, 1.0);
 }

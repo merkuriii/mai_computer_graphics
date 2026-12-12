@@ -7,7 +7,6 @@ layout(location = 2) in vec2 in_uv;
 layout(location = 0) out vec3 out_world_position;
 layout(location = 1) out vec3 out_normal;
 layout(location = 2) out vec2 out_uv;
-layout(location = 3) out vec4 out_shadow_position;
 
 layout(std140, set = 0, binding = 0) uniform SceneUniforms {
     mat4 view_projection;
@@ -16,7 +15,6 @@ layout(std140, set = 0, binding = 0) uniform SceneUniforms {
     vec3 light_direction;
     vec3 light_color;
     vec3 ambient_light;
-    mat4 light_view_projection;
 } scene_uniforms;
 
 layout(std140, set = 1, binding = 0) uniform ModelUniforms {
@@ -31,8 +29,6 @@ layout(std140, set = 1, binding = 0) uniform ModelUniforms {
 layout(push_constant) uniform PushConstants {
     uint effect_enabled;
     float time;
-    uint shadow_pass;
-    uint padding;
 } push_constants;
 
 void main() {
@@ -40,11 +36,5 @@ void main() {
     out_world_position = world_position.xyz;
     out_normal = normalize(mat3(transpose(inverse(model_uniforms.model))) * in_normal);
     out_uv = in_uv;
-    out_shadow_position = scene_uniforms.light_view_projection * world_position;
-
-    if (push_constants.shadow_pass != 0u) {
-        gl_Position = out_shadow_position;
-    } else {
-        gl_Position = scene_uniforms.view_projection * world_position;
-    }
+    gl_Position = scene_uniforms.view_projection * world_position;
 }
